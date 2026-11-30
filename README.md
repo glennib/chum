@@ -3,6 +3,10 @@
 A general-purpose **ClickHouse** schema migration tool — a library and a CLI,
 modeled on `sqlx-cli` / `golang-migrate` but built for ClickHouse's quirks.
 
+To format migration files, templated ones included, see
+[chairlift](https://github.com/glennib/chairlift) (`chl`), a ClickHouse SQL
+formatter.
+
 ## Installation
 
 With [`mise`](https://mise.jdx.dev) (preferred) — installs the prebuilt binary
@@ -109,6 +113,8 @@ directory (`.sql.j2` when there is none); `--template-ext sql.j2|j2.sql` picks
 the spelling explicitly. A template up with a plain down (or the reverse) is
 fine; two files for the same version and direction (plain and
 template, or both template spellings) are an error.
+[chairlift](https://github.com/glennib/chairlift) formats both spellings,
+leaving the text inside the template tags as written.
 
 ```sql
 -- 20261106090000_events.up.sql.j2
