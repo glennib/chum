@@ -443,10 +443,32 @@ const OLD_TABLES: [(&str, &str); 2] = [
     ("0.3.0 – 0.5.0", ", vars Map(String, String)"),
 ];
 
+/// How a test creates the bookkeeping database.
+#[derive(Clone, Copy, Debug)]
+enum DatabaseEngine {
+    /// The server's default engine, as chum's `CREATE DATABASE IF NOT EXISTS`
+    /// creates it.
+    Default,
+    /// A `Replicated` database, which Aiven creates for every database. It
+    /// needs the Keeper that `compose.yaml` configures.
+    Replicated,
+}
+
 /// Create `<database>.<TABLE>` as an older chum did, with `added` columns
 /// after the base schema.
-async fn create_old_table(admin: &clickhouse::Client, database: &str, added: &str) {
-    exec(admin, &format!("CREATE DATABASE {database}")).await;
+async fn create_old_table(
+    admin: &clickhouse::Client,
+    database: &str,
+    engine: DatabaseEngine,
+    added: &str,
+) {
+    let engine = match engine {
+        DatabaseEngine::Default => String::new(),
+        DatabaseEngine::Replicated => format!(
+            " ENGINE = Replicated('/clickhouse/databases/{database}', '{{shard}}', '{{replica}}')"
+        ),
+    };
+    exec(admin, &format!("CREATE DATABASE {database}{engine}")).await;
     exec(
         admin,
         &format!(
@@ -498,7 +520,8 @@ async fn comment(admin: &clickhouse::Client, database: &str) -> String {
 /// the first writing command, ending with the same columns as a table this
 /// chum creates, including the comment that declares its format. Inserts that
 /// name only the base columns, as an older chum writes them, keep working and
-/// read as not recording unsets.
+/// read as not recording unsets. This holds in a `Replicated` database too,
+/// which refuses an `ALTER` that mixes replicated and non-replicated changes.
 #[tokio::test]
 #[ignore = "requires a running ClickHouse (mise run db:up)"]
 async fn writing_commands_upgrade_a_table_from_any_older_chum() {
@@ -523,10 +546,18 @@ async fn writing_commands_upgrade_a_table_from_any_older_chum() {
     let bookkeeping = Bookkeeping::new(bookkeeping_db, TABLE).expect("valid bookkeeping");
     let migrator =
         Migrator::new(source::from_dir(&UPGRADE_MIGRATIONS).expect("embedded migrations"));
-    for (release, added) in OLD_TABLES {
-        exec(&admin, &format!("DROP DATABASE IF EXISTS {app_db}")).await;
-        exec(&admin, &format!("DROP DATABASE IF EXISTS {bookkeeping_db}")).await;
-        create_old_table(&admin, bookkeeping_db, added).await;
+    for (engine, (release, added)) in [DatabaseEngine::Default, DatabaseEngine::Replicated]
+        .into_iter()
+        .flat_map(|engine| OLD_TABLES.map(|old| (engine, old)))
+    {
+        let release = format!("{release} in a {engine:?} database");
+        exec(&admin, &format!("DROP DATABASE IF EXISTS {app_db} SYNC")).await;
+        exec(
+            &admin,
+            &format!("DROP DATABASE IF EXISTS {bookkeeping_db} SYNC"),
+        )
+        .await;
+        create_old_table(&admin, bookkeeping_db, engine, added).await;
         let old = columns(&admin, bookkeeping_db).await;
 
         let statuses = migrator.info(&db, &bookkeeping).await.expect("info");
@@ -596,7 +627,13 @@ async fn a_table_with_a_mistyped_column_is_refused() {
     let admin = client("default");
     let bookkeeping_db = "chum_it_schema_bk";
     exec(&admin, &format!("DROP DATABASE IF EXISTS {bookkeeping_db}")).await;
-    create_old_table(&admin, bookkeeping_db, ", unset String").await;
+    create_old_table(
+        &admin,
+        bookkeeping_db,
+        DatabaseEngine::Default,
+        ", unset String",
+    )
+    .await;
     let before = columns(&admin, bookkeeping_db).await;
 
     let db = unpinned_client();
@@ -631,7 +668,7 @@ async fn a_table_in_a_newer_format_is_refused() {
     let bookkeeping_db = "chum_it_format_bk";
     let newer = "chum bookkeeping format 2";
     exec(&admin, &format!("DROP DATABASE IF EXISTS {bookkeeping_db}")).await;
-    create_old_table(&admin, bookkeeping_db, "").await;
+    create_old_table(&admin, bookkeeping_db, DatabaseEngine::Default, "").await;
     exec(
         &admin,
         &format!("ALTER TABLE {bookkeeping_db}.{TABLE} MODIFY COMMENT '{newer}'"),
@@ -686,7 +723,7 @@ async fn a_version_an_older_chum_applied_reverts_with_unrecorded_names_unset() {
         exec(&admin, &format!("DROP DATABASE IF EXISTS {db}")).await;
     }
     let (_, vars_column) = OLD_TABLES[1];
-    create_old_table(&admin, bookkeeping_db, vars_column).await;
+    create_old_table(&admin, bookkeeping_db, DatabaseEngine::Default, vars_column).await;
 
     let template =
         |direction, sql: String| Migration::new(1, "older", direction, sql).with_template(true);

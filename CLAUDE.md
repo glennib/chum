@@ -24,7 +24,9 @@ manual and the rationale.
   migration SQL reaching ClickHouse verbatim; templated migrations recording
   their variables and unsets and reverting from them; dirty versions after a
   failed statement; and upgrading a bookkeeping table from every schema an
-  older chum release created.
+  older chum release created, in both a plain and a `Replicated` database
+  (the engine Aiven uses; compose runs an embedded Keeper from
+  `tests/clickhouse/keeper.xml` for it).
 - **Final pre-commit check**: `mise run ci` — runs `fmt:check`, `clippy`,
   `clippy:lib`, `clippy:lib:template`, `test`, `build:debug`, `build:lib`, and
   `build:lib:template`. Run it after implementing changes and before

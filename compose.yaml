@@ -13,7 +13,7 @@
 
 services:
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:26.10
+    image: docker.io/clickhouse/clickhouse-server:26.11
     environment:
       # Lets the tests create a user with limited grants.
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
@@ -22,6 +22,7 @@ services:
       - "9001:9000"
     volumes:
       - clickhouse-data:/var/lib/clickhouse
+      - ./tests/clickhouse/keeper.xml:/etc/clickhouse-server/config.d/keeper.xml:ro,Z
     ulimits:
       nofile:
         soft: 262144

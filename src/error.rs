@@ -188,7 +188,8 @@ pub enum ChumError {
         )
     )]
     BookkeepingUpgrade {
-        /// The `ALTER TABLE` statement that was refused.
+        /// The refused `ALTER TABLE` statement and the ones still to run after
+        /// it, separated by `; `.
         statement: String,
         /// The ClickHouse error.
         source: clickhouse::error::Error,
