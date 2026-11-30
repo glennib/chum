@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.3](https://github.com/glennib/chum/compare/v0.6.2...v0.6.3) - 2026-11-30
+
+### Fixed
+
+- *(bookkeeping)* don't require CREATE TABLE when the table exists
+
+### Other
+
+- point to chairlift from the README
+
 ## [0.6.2](https://github.com/glennib/chum/compare/v0.6.1...v0.6.2) - 2026-11-30
 
 ### Fixed
