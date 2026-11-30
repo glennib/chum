@@ -23,10 +23,12 @@ manual and the rationale.
   app db not pre-existing; the `--bookkeeping-database` override; `?` / `??` in
   migration SQL reaching ClickHouse verbatim; templated migrations recording
   their variables and unsets and reverting from them; dirty versions after a
-  failed statement; and upgrading a bookkeeping table from every schema an
-  older chum release created, in both a plain and a `Replicated` database
-  (the engine Aiven uses; compose runs an embedded Keeper from
-  `tests/clickhouse/keeper.xml` for it).
+  failed statement; a user without the `CREATE DATABASE` grant keeping its
+  bookkeeping in a pre-created database (compose enables access management
+  for `default` so the test can create that user); and upgrading a
+  bookkeeping table from every schema an older chum release created, in both
+  a plain and a `Replicated` database (the engine Aiven uses; compose runs an
+  embedded Keeper from `tests/clickhouse/keeper.xml` for it).
 - **Final pre-commit check**: `mise run ci` — runs `fmt:check`, `clippy`,
   `clippy:lib`, `clippy:lib:template`, `test`, `build:debug`, `build:lib`, and
   `build:lib:template`. Run it after implementing changes and before
@@ -139,9 +141,12 @@ version for code changes:
 - **Bookkeeping lives in its own dedicated database** (`Bookkeeping { database,
   table }`, default `_chum._chum_migrations`, overridable via
   `--bookkeeping-database` / `CHUM_BOOKKEEPING_DATABASE` and `--table` /
-  `CHUM_TABLE`). chum runs `CREATE DATABASE IF NOT EXISTS <bookkeeping-database>`
-  (`backend::ensure_database`, called before `ensure_table`) and
+  `CHUM_TABLE`). chum creates the bookkeeping database when `system.databases`
+  lacks it (`backend::ensure_database`, called before `ensure_table`) and
   **fully-qualifies every bookkeeping statement** as `<database>.<table>`.
+  ClickHouse checks the `CREATE DATABASE` grant even when `IF NOT EXISTS`
+  makes the statement a no-op, so it is not issued for an existing database:
+  a user granted only a pre-created bookkeeping database needs no such grant.
   Both identifiers are validated by `backend::validate_ident` (interpolated, not
   bound). This decoupling is what lets a migration create its **own** database:
   bookkeeping never depends on any app database existing.

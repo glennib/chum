@@ -531,10 +531,10 @@ These are two different things, and keeping them separate is what lets a
 migration bootstrap its own database:
 
 - **`--bookkeeping-database`** (default `_chum`) is chum's own — it holds the
-  bookkeeping table. chum creates it if it doesn't exist (so a pre-created
-  one needs no `CREATE DATABASE` grant) and fully-qualifies every bookkeeping statement as
-  `<bookkeeping-database>.<table>`, so bookkeeping **never depends on any app
-  database existing**.
+  bookkeeping table. chum creates it if it doesn't exist (so a pre-created one
+  needs no `CREATE DATABASE` grant) and fully-qualifies every bookkeeping
+  statement as `<bookkeeping-database>.<table>`, so bookkeeping **never depends
+  on any app database existing**.
 - **`--database`** is the *session default* for **unqualified** object names in
   your migration SQL. It is **not** where bookkeeping goes. By default it is
   left unset, and chum connects on ClickHouse's built-in `default` database
