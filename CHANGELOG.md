@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2](https://github.com/glennib/chum/compare/v0.6.1...v0.6.2) - 2026-11-30
+
+### Fixed
+
+- *(bookkeeping)* upgrade the table in a Replicated database
+- don't require CREATE DATABASE when the bookkeeping database exists
+- don't set a TLS backend for library consumers
+
+### Other
+
+- describe the CREATE DATABASE grant check in CLAUDE.md
+- Merge branch 'main' into jade/ensure-db-least-privilege
+- *(deps)* lock file maintenance ([#127](https://github.com/glennib/chum/pull/127))
+- *(deps)* update dependency cargo-binstall to v1.29.0 ([#126](https://github.com/glennib/chum/pull/126))
+- *(deps)* update rust crate sha2 to v0.11.2 ([#125](https://github.com/glennib/chum/pull/125))
+- *(deps)* update docker.io/clickhouse/clickhouse-server docker tag to v26.11 ([#124](https://github.com/glennib/chum/pull/124))
+
 ## [0.6.1](https://github.com/glennib/chum/compare/v0.6.0...v0.6.1) - 2026-11-21
 
 ### Other
