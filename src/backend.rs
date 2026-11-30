@@ -52,10 +52,10 @@
 //! | after 0.5.0    | `unset`, `records_unsets`                    |
 //!
 //! [`upgrade_table`] adds whichever of [`ADDED_COLUMNS`] are missing, so it
-//! brings a table from any of these up to date in one `ALTER`; read-only
-//! commands read a missing column as its default instead (see
-//! [`list_applied`]). An older chum keeps writing to the upgraded table, since
-//! it names its columns on insert and select; its rows get each added column's
+//! brings a table from any of these up to date; read-only commands read a
+//! missing column as its default instead (see [`list_applied`]). An older chum
+//! keeps writing to the upgraded table, since it names its columns on insert
+//! and select; its rows get each added column's
 //! default.
 //!
 //! `records_unsets` tells a row with no unsets apart from a row written before
@@ -264,7 +264,7 @@ const BASE_COLUMNS: [Column; 7] = [
 ///
 /// A new column goes at the end, with a `DEFAULT` that is right for the rows an
 /// older chum keeps writing without it, and in [`AppliedRow`] at the same
-/// position. [`ensure_table`], [`upgrade_statement`] and [`list_applied`]
+/// position. [`ensure_table`], [`upgrade_statements`] and [`list_applied`]
 /// follow from this list.
 const ADDED_COLUMNS: [Column; 3] = [
     Column::new("vars", "Map(String, String)"),
@@ -316,21 +316,38 @@ pub async fn ensure_table(client: &clickhouse::Client, bookkeeping: &Bookkeeping
     Ok(())
 }
 
-/// The statement that adds every column in [`ADDED_COLUMNS`] to a bookkeeping
-/// table created by an older chum and declares [`FORMAT`] in its comment. It is
-/// idempotent, so it upgrades a table missing any subset of the columns.
+/// The statements that add every column in [`ADDED_COLUMNS`] to a bookkeeping
+/// table created by an older chum and declare [`FORMAT`] in its comment, in
+/// the order to run them. They are idempotent, so they upgrade a table missing
+/// any subset of the columns.
+///
+/// Each is its own `ALTER`, since a `Replicated` database refuses one that
+/// mixes replicated changes (`ADD COLUMN`) with non-replicated ones (`MODIFY
+/// COMMENT`).
 #[must_use]
-pub fn upgrade_statement(bookkeeping: &Bookkeeping) -> String {
+pub fn upgrade_statements(bookkeeping: &Bookkeeping) -> Vec<String> {
     let adds: Vec<String> = ADDED_COLUMNS
         .iter()
         .map(|c| format!("ADD COLUMN IF NOT EXISTS {}", c.definition()))
         .collect();
-    format!(
-        "ALTER TABLE {} {}, MODIFY COMMENT '{}'",
-        bookkeeping.qualified(),
-        adds.join(", "),
-        format_comment()
-    )
+    vec![
+        format!(
+            "ALTER TABLE {} {}",
+            bookkeeping.qualified(),
+            adds.join(", ")
+        ),
+        format!(
+            "ALTER TABLE {} MODIFY COMMENT '{}'",
+            bookkeeping.qualified(),
+            format_comment()
+        ),
+    ]
+}
+
+/// The [`upgrade_statements`] as one script, separated by `; `.
+#[must_use]
+pub fn upgrade_statement(bookkeeping: &Bookkeeping) -> String {
+    upgrade_statements(bookkeeping).join("; ")
 }
 
 /// What [`inspect`] found in a bookkeeping table that passed its checks.
@@ -463,8 +480,9 @@ pub async fn has_unset_column(
 }
 
 /// Add the columns in [`ADDED_COLUMNS`] to a bookkeeping table that lacks any
-/// of them and declare [`FORMAT`] in its comment, returning the statement that
-/// was run, or `None` when the table was already up to date.
+/// of them and declare [`FORMAT`] in its comment, returning the statements
+/// that were run, separated by `; `, or `None` when the table was already up
+/// to date.
 ///
 /// Only commands that write bookkeeping rows call this; read-only commands
 /// read a missing column as empty (see [`list_applied`]), so inspecting a
@@ -476,8 +494,9 @@ pub async fn has_unset_column(
 ///
 /// Returns [`ChumError::BookkeepingTooNew`] for a table a newer chum declared
 /// a newer format for, [`ChumError::BookkeepingSchema`] if a column is missing
-/// or mistyped, [`ChumError::BookkeepingUpgrade`], carrying the statement, if
-/// the `ALTER` is refused, or [`ChumError::ClickHouse`] if the lookup fails.
+/// or mistyped, [`ChumError::BookkeepingUpgrade`], carrying the refused
+/// statement and those after it, if an `ALTER` is refused, or
+/// [`ChumError::ClickHouse`] if the lookup fails.
 pub async fn upgrade_table(
     client: &clickhouse::Client,
     bookkeeping: &Bookkeeping,
@@ -486,16 +505,16 @@ pub async fn upgrade_table(
     if found.marked && ADDED_COLUMNS.iter().all(|c| found.added.contains(c.name)) {
         return Ok(None);
     }
-    let statement = upgrade_statement(bookkeeping);
-    client
-        .query(&statement)
-        .execute()
-        .await
-        .map_err(|source| ChumError::BookkeepingUpgrade {
-            statement: statement.clone(),
-            source,
+    let statements = upgrade_statements(bookkeeping);
+    for (i, statement) in statements.iter().enumerate() {
+        client.query(statement).execute().await.map_err(|source| {
+            ChumError::BookkeepingUpgrade {
+                statement: statements[i..].join("; "),
+                source,
+            }
         })?;
-    Ok(Some(statement))
+    }
+    Ok(Some(statements.join("; ")))
 }
 
 /// Return the latest recorded state of each version, ordered ascending.

@@ -19,6 +19,7 @@ services:
       - "9001:9000"
     volumes:
       - clickhouse-data:/var/lib/clickhouse
+      - ./tests/clickhouse/keeper.xml:/etc/clickhouse-server/config.d/keeper.xml:ro,Z
     ulimits:
       nofile:
         soft: 262144
