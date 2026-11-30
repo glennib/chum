@@ -307,10 +307,24 @@ fn format_comment() -> String {
 /// first. A table an older chum created is left as it was; see
 /// [`upgrade_table`].
 ///
+/// ClickHouse checks the `CREATE TABLE` grant even when `IF NOT EXISTS` would
+/// make the statement a no-op, so it is only issued when the table is missing:
+/// a user granted just `SELECT` and `INSERT` on a pre-created bookkeeping
+/// table can migrate.
+///
 /// # Errors
 ///
-/// Returns [`ChumError::ClickHouse`] if the DDL fails.
+/// Returns [`ChumError::ClickHouse`] if the query or the DDL fails.
 pub async fn ensure_table(client: &clickhouse::Client, bookkeeping: &Bookkeeping) -> Result<()> {
+    let existing: u64 = client
+        .query("SELECT count() FROM system.tables WHERE database = ? AND name = ?")
+        .bind(&bookkeeping.database)
+        .bind(&bookkeeping.table)
+        .fetch_one()
+        .await?;
+    if existing > 0 {
+        return Ok(());
+    }
     let columns: Vec<String> = BASE_COLUMNS
         .iter()
         .chain(&ADDED_COLUMNS)

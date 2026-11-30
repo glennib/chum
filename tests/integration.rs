@@ -395,6 +395,70 @@ async fn a_pre_created_database_needs_no_create_database_grant() {
     exec(&admin, &format!("DROP DATABASE IF EXISTS {db_name}")).await;
 }
 
+/// A user granted only `SELECT` and `INSERT` on a pre-created bookkeeping
+/// table can migrate. ClickHouse checks the grant even for `CREATE TABLE IF
+/// NOT EXISTS` on an existing table, so chum must not issue it.
+///
+/// Needs access management for the `default` user (set in `compose.yaml`).
+#[tokio::test]
+#[ignore = "requires a running ClickHouse (mise run db:up)"]
+async fn a_pre_created_bookkeeping_table_needs_no_create_table_grant() {
+    let admin = client("default");
+    let bookkeeping_db = "chum_it_table_grant_bk";
+    let app_db = "chum_it_table_grant_app";
+    let user = "chum_it_table_grant";
+
+    exec(&admin, &format!("DROP USER IF EXISTS {user}")).await;
+    for db in [bookkeeping_db, app_db] {
+        exec(&admin, &format!("DROP DATABASE IF EXISTS {db}")).await;
+    }
+    exec(&admin, &format!("CREATE DATABASE {app_db}")).await;
+    let bookkeeping = Bookkeeping::new(bookkeeping_db, TABLE).expect("valid bookkeeping");
+    chum::backend::ensure_database(&admin, &bookkeeping)
+        .await
+        .expect("bookkeeping database");
+    chum::backend::ensure_table(&admin, &bookkeeping)
+        .await
+        .expect("bookkeeping table");
+    exec(
+        &admin,
+        &format!("CREATE USER {user} IDENTIFIED WITH no_password"),
+    )
+    .await;
+    exec(
+        &admin,
+        &format!("GRANT SELECT, INSERT ON {bookkeeping_db}.{TABLE} TO {user}"),
+    )
+    .await;
+    exec(&admin, &format!("GRANT ALL ON {app_db}.* TO {user}")).await;
+    exec(
+        &admin,
+        &format!("GRANT TABLE ENGINE ON MergeTree TO {user}"),
+    )
+    .await;
+
+    let db = unpinned_client().with_user(user);
+    let migrator = Migrator::new(vec![Migration::new(
+        1,
+        "create t",
+        Direction::Up,
+        format!("CREATE TABLE {app_db}.t (x UInt8) ENGINE = MergeTree ORDER BY x"),
+    )]);
+
+    migrator.run(&db, &bookkeeping, None).await.expect("run");
+    assert_eq!(table_count(&admin, app_db).await, 1, "t");
+    let statuses = migrator.info(&db, &bookkeeping).await.expect("info");
+    assert_eq!(
+        statuses.iter().map(|s| s.state).collect::<Vec<_>>(),
+        [State::Applied]
+    );
+
+    exec(&admin, &format!("DROP USER IF EXISTS {user}")).await;
+    for db in [bookkeeping_db, app_db] {
+        exec(&admin, &format!("DROP DATABASE IF EXISTS {db}")).await;
+    }
+}
+
 /// Migration SQL reaches ClickHouse verbatim: a `?` in a string literal or a
 /// comment is not a bind placeholder, and `??` is not unescaped to `?`, in
 /// both the up and the down direction.

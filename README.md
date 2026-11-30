@@ -623,9 +623,11 @@ SQL, so it never needs an app database to exist.
 `chum` records applied migrations in a bookkeeping table (default
 `_chum_migrations`) that lives in its **own dedicated database** (default
 `_chum`, override with `--bookkeeping-database`). chum creates that database
-if it doesn't exist, so a user granted only a pre-created bookkeeping database
-needs no `CREATE DATABASE` grant, and fully-qualifies every bookkeeping
-statement as `<bookkeeping-database>.<table>`. Keeping bookkeeping in its own
+and the table only if they don't exist, so a user granted only a pre-created
+bookkeeping database needs no `CREATE DATABASE` grant, and one granted only
+`SELECT` and `INSERT` on a pre-created table needs no `CREATE TABLE` grant
+either. It fully-qualifies every bookkeeping statement as
+`<bookkeeping-database>.<table>`. Keeping bookkeeping in its own
 database — rather than in the connection's default database — means chum never
 depends on any app database existing, so a migration is free to create its own
 database (`CREATE DATABASE app; CREATE TABLE app.t …`) as its first step. See
