@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.4](https://github.com/glennib/chum/compare/v0.6.3...v0.6.4) - 2026-12-08
+
+### Other
+
+- *(deps)* update rust crate serde to v1.0.230 ([#137](https://github.com/glennib/chum/pull/137))
+- *(deps)* update rust crate console to v0.16.8 ([#136](https://github.com/glennib/chum/pull/136))
+- *(deps)* lock file maintenance ([#135](https://github.com/glennib/chum/pull/135))
+- *(deps)* update dependency cargo:release-plz to v0.5.0 ([#133](https://github.com/glennib/chum/pull/133))
+
 ## [0.6.3](https://github.com/glennib/chum/compare/v0.6.2...v0.6.3) - 2026-11-30
 
 ### Fixed
