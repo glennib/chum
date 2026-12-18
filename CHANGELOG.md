@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.5](https://github.com/glennib/chum/compare/v0.6.4...v0.6.5) - 2026-12-18
+
+### Fixed
+
+- *(revert)* refuse a version whose up migration changed
+
+### Other
+
+- *(deps)* update tokio-tracing monorepo ([#144](https://github.com/glennib/chum/pull/144))
+- *(deps)* update dependency cargo:cargo-nextest to v0.9.154 ([#143](https://github.com/glennib/chum/pull/143))
+- *(deps)* lock file maintenance ([#142](https://github.com/glennib/chum/pull/142))
+- *(deps)* update dependency cargo-binstall to v1.30.0 ([#141](https://github.com/glennib/chum/pull/141))
+
 ## [0.6.4](https://github.com/glennib/chum/compare/v0.6.3...v0.6.4) - 2026-12-08
 
 ### Other
