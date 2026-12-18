@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0](https://github.com/glennib/chum/compare/v0.6.5...v0.7.0) - 2026-12-18
+
+### Added
+
+- *(info)* [**breaking**] list applied versions missing from the source
+- *(info)* [**breaking**] report edited migrations as modified
+
 ## [0.6.5](https://github.com/glennib/chum/compare/v0.6.4...v0.6.5) - 2026-12-18
 
 ### Fixed
