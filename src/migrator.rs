@@ -60,6 +60,12 @@ pub struct Applied {
 pub enum State {
     /// Recorded as successfully applied.
     Applied,
+    /// Recorded as successfully applied, but the source's up migration differs
+    /// from the one applied: it was edited, or it is another migration with
+    /// the same version. Running and reverting refuse the version with
+    /// [`ChumError::ChecksumMismatch`] until [`Migrator::force`] records the
+    /// source's migration.
+    Modified,
     /// Present in the source but not yet applied.
     Pending,
     /// A previous apply or revert failed partway; the version is dirty.
@@ -67,11 +73,12 @@ pub enum State {
 }
 
 impl State {
-    /// `"applied"`, `"pending"` or `"dirty"`.
+    /// `"applied"`, `"modified"`, `"pending"` or `"dirty"`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             State::Applied => "applied",
+            State::Modified => "modified",
             State::Pending => "pending",
             State::Dirty => "dirty",
         }
@@ -84,7 +91,10 @@ impl State {
 pub struct Status {
     /// The version.
     pub version: i64,
-    /// The description (from the source, falling back to the recorded one).
+    /// The description recorded when the version was applied or attempted,
+    /// which names the migration the database holds even when the source's
+    /// differs. A pending version has no record, so its description is the
+    /// source's.
     pub description: String,
     /// The version's state.
     pub state: State,
@@ -697,13 +707,18 @@ impl Migrator {
             .into_iter()
             .map(|m| (m.version, m))
             .collect();
+        Ok(self.statuses(&applied))
+    }
 
+    /// The [`Migrator::info`] lines for the recorded state `applied`.
+    fn statuses(&self, applied: &HashMap<i64, AppliedMigration>) -> Vec<Status> {
         let mut statuses = Vec::new();
         for migration in self.ups() {
             let rec = applied.get(&migration.version);
             let state = match rec {
-                Some(rec) if rec.success => State::Applied,
-                Some(_) => State::Dirty,
+                Some(rec) if !rec.success => State::Dirty,
+                Some(rec) if rec.checksum != migration.checksum.as_ref() => State::Modified,
+                Some(_) => State::Applied,
                 None => State::Pending,
             };
             // Timing / applied-at are only meaningful for a successfully
@@ -719,7 +734,10 @@ impl Migrator {
             };
             statuses.push(Status {
                 version: migration.version,
-                description: migration.description.to_string(),
+                description: rec.map_or_else(
+                    || migration.description.to_string(),
+                    |rec| rec.description.clone(),
+                ),
                 state,
                 applied_at,
                 execution_ms,
@@ -728,7 +746,7 @@ impl Migrator {
             });
         }
         statuses.sort_by_key(|s| s.version);
-        Ok(statuses)
+        statuses
     }
 
     /// Warnings about the supplied variables: those no template in the source
@@ -1811,5 +1829,41 @@ mod tests {
             migrator.prepare_reverts(&applied, 0),
             Err(ChumError::ChecksumMismatch(1))
         ));
+    }
+
+    #[test]
+    fn info_reports_the_recorded_migration() {
+        let migrator = Migrator::new(vec![
+            Migration::new(1, "kept", Direction::Up, "CREATE TABLE a"),
+            Migration::new(2, "renamed", Direction::Up, "CREATE TABLE b"),
+            Migration::new(3, "other branch", Direction::Up, "CREATE TABLE c2"),
+            Migration::new(4, "fixed", Direction::Up, "CREATE TABLE d2"),
+            Migration::new(5, "new", Direction::Up, "CREATE TABLE e"),
+        ]);
+        let mut applied: HashMap<i64, AppliedMigration> =
+            migrator.ups().map(|m| (m.version, applied(m))).collect();
+        applied.remove(&5);
+        applied.get_mut(&2).expect("version 2").description = "original".to_owned();
+        let three = applied.get_mut(&3).expect("version 3");
+        three.description = "this branch".to_owned();
+        three.checksum = crate::migration::checksum("CREATE TABLE c");
+        let four = applied.get_mut(&4).expect("version 4");
+        four.success = false;
+        four.checksum = crate::migration::checksum("CREATE TABLE d");
+
+        let statuses = migrator.statuses(&applied);
+        assert_eq!(
+            statuses
+                .iter()
+                .map(|s| (s.version, s.description.as_str(), s.state))
+                .collect::<Vec<_>>(),
+            [
+                (1, "kept", State::Applied),
+                (2, "original", State::Applied),
+                (3, "this branch", State::Modified),
+                (4, "fixed", State::Dirty),
+                (5, "new", State::Pending),
+            ]
+        );
     }
 }

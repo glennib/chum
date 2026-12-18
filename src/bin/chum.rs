@@ -1294,6 +1294,7 @@ enum RevertPhase {
 fn state_str(state: State) -> &'static str {
     match state {
         State::Applied => "applied",
+        State::Modified => "modified",
         State::Pending => "pending",
         State::Dirty => "dirty",
     }
@@ -1318,12 +1319,16 @@ fn render_info(statuses: &[chum::Status], fmt: Resolved) -> miette::Result<()> {
                     .into_iter()
                     .map(|label| theme::heading().apply_to(label).to_string()),
             );
-            let (mut applied, mut pending, mut dirty) = (0u32, 0u32, 0u32);
+            let (mut applied, mut modified, mut pending, mut dirty) = (0u32, 0u32, 0u32, 0u32);
             for s in statuses {
                 let state = match s.state {
                     State::Applied => {
                         applied += 1;
                         theme::applied().apply_to("applied")
+                    }
+                    State::Modified => {
+                        modified += 1;
+                        theme::dirty().apply_to("MODIFIED")
                     }
                     State::Pending => {
                         pending += 1;
@@ -1356,12 +1361,12 @@ fn render_info(statuses: &[chum::Status], fmt: Resolved) -> miette::Result<()> {
                 builder.push_record(row);
             }
             print_table(builder);
-            println!(
-                "{}",
-                theme::muted().apply_to(format!(
-                    "{applied} applied · {pending} pending · {dirty} dirty"
-                ))
-            );
+            let mut summary = vec![format!("{applied} applied")];
+            if modified > 0 {
+                summary.push(format!("{modified} modified"));
+            }
+            summary.extend([format!("{pending} pending"), format!("{dirty} dirty")]);
+            println!("{}", theme::muted().apply_to(summary.join(" · ")));
         }
         Resolved::Json => {
             let out: Vec<StatusOut> = statuses
@@ -1941,7 +1946,7 @@ async fn resolve_revert_target(
         .info(client, bookkeeping)
         .await?
         .into_iter()
-        .filter(|s| s.state == State::Applied)
+        .filter(|s| matches!(s.state, State::Applied | State::Modified))
         .map(|s| s.version)
         .collect();
     applied.sort_unstable();
@@ -2180,6 +2185,7 @@ mod tests {
     #[test]
     fn state_str_matches_the_machine_names() {
         assert_eq!(state_str(State::Applied), "applied");
+        assert_eq!(state_str(State::Modified), "modified");
         assert_eq!(state_str(State::Pending), "pending");
         assert_eq!(state_str(State::Dirty), "dirty");
     }

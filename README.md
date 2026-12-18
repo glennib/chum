@@ -423,7 +423,7 @@ recorded value is the string as given, such as `2026-11-06T14:00:00Z`, which
 chum run                       # apply all pending migrations
 chum run --target 20260626     # apply up to (and including) a version
 chum run --dry-run             # show what would be applied, without applying
-chum info                      # show applied / pending / dirty state + timing
+chum info                      # show applied / modified / pending / dirty state + timing
 chum revert                    # revert the most recently applied migration (asks first)
 chum revert --steps 2          # revert the two most recent migrations
 chum revert --target 20240101  # revert everything newer than a version
@@ -662,7 +662,9 @@ another branch's migration with the same version, and its down migration may
 undo something the database doesn't hold. Check out the revision that applied
 it. If the edit is intentional and the schema matches the edited migration,
 `chum force <version>` records it as applied, and `run` and `revert` accept it
-from then on.
+from then on. `chum info` shows such a version as `modified`, and names every
+version with a marker by the description the marker recorded, so it shows the
+migration the database holds rather than the one in the source.
 
 Each marker also records, in a `vars Map(String, String)` column, the template
 variables the migration used, and in an `unset Array(String)` column the

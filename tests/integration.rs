@@ -1336,6 +1336,9 @@ async fn an_edited_migration_is_not_reverted_until_forced() {
 
     // Another branch's migration with the same version.
     let other = source("b", "b", "");
+    let statuses = other.info(&db, &bookkeeping).await.expect("info");
+    assert_eq!(statuses[0].state, State::Modified);
+    assert_eq!(statuses[0].description, "a");
     let err = other.plan(&db, &bookkeeping, None).await.expect_err("plan");
     assert!(matches!(err, ChumError::ChecksumMismatch(1)), "{err}");
     let err = other
@@ -1352,6 +1355,8 @@ async fn an_edited_migration_is_not_reverted_until_forced() {
     let err = edited.undo(&db, &bookkeeping, 0).await.expect_err("undo");
     assert!(matches!(err, ChumError::ChecksumMismatch(1)), "{err}");
     edited.force(&db, &bookkeeping, 1).await.expect("force");
+    let statuses = edited.info(&db, &bookkeeping).await.expect("info");
+    assert_eq!(statuses[0].state, State::Applied);
     assert_eq!(edited.undo(&db, &bookkeeping, 0).await.expect("undo"), [1]);
     assert!(!database_exists(&admin, app_db).await);
 
