@@ -1334,6 +1334,14 @@ async fn an_edited_migration_is_not_reverted_until_forced() {
         .await
         .expect("run");
 
+    // A branch without the migration.
+    let statuses = Migrator::new(vec![])
+        .info(&db, &bookkeeping)
+        .await
+        .expect("info");
+    assert_eq!(statuses[0].state, State::Missing);
+    assert_eq!(statuses[0].description, "a");
+
     // Another branch's migration with the same version.
     let other = source("b", "b", "");
     let statuses = other.info(&db, &bookkeeping).await.expect("info");

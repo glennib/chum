@@ -66,6 +66,10 @@ pub enum State {
     /// [`ChumError::ChecksumMismatch`] until [`Migrator::force`] records the
     /// source's migration.
     Modified,
+    /// Recorded as successfully applied, but absent from the source. Running
+    /// and reverting refuse the database with [`ChumError::VersionMissing`]
+    /// unless [`Migrator::ignore_missing`] is set.
+    Missing,
     /// Present in the source but not yet applied.
     Pending,
     /// A previous apply or revert failed partway; the version is dirty.
@@ -73,12 +77,13 @@ pub enum State {
 }
 
 impl State {
-    /// `"applied"`, `"modified"`, `"pending"` or `"dirty"`.
+    /// `"applied"`, `"modified"`, `"missing"`, `"pending"` or `"dirty"`.
     #[must_use]
     pub fn as_str(self) -> &'static str {
         match self {
             State::Applied => "applied",
             State::Modified => "modified",
+            State::Missing => "missing",
             State::Pending => "pending",
             State::Dirty => "dirty",
         }
@@ -743,6 +748,24 @@ impl Migrator {
                 execution_ms,
                 vars: rec.map(|rec| rec.vars.clone()).unwrap_or_default(),
                 template_vars,
+            });
+        }
+        for rec in applied.values() {
+            if self.up(rec.version).is_some() {
+                continue;
+            }
+            statuses.push(Status {
+                version: rec.version,
+                description: rec.description.clone(),
+                state: if rec.success {
+                    State::Missing
+                } else {
+                    State::Dirty
+                },
+                applied_at: rec.success.then_some(rec.applied_at),
+                execution_ms: rec.success.then_some(rec.execution_ms),
+                vars: rec.vars.clone(),
+                template_vars: BTreeSet::new(),
             });
         }
         statuses.sort_by_key(|s| s.version);
@@ -1790,7 +1813,7 @@ mod tests {
     }
 
     /// A record of `migration` applied successfully.
-    fn applied(migration: &Migration) -> AppliedMigration {
+    fn record(migration: &Migration) -> AppliedMigration {
         AppliedMigration {
             version: migration.version,
             description: migration.description.to_string(),
@@ -1813,7 +1836,7 @@ mod tests {
             Migration::new(2, "b", Direction::Down, "DROP TABLE b"),
         ]);
         let mut applied: HashMap<i64, AppliedMigration> =
-            migrator.ups().map(|m| (m.version, applied(m))).collect();
+            migrator.ups().map(|m| (m.version, record(m))).collect();
         applied.get_mut(&1).expect("version 1").checksum =
             crate::migration::checksum("CREATE TABLE a");
 
@@ -1841,8 +1864,18 @@ mod tests {
             Migration::new(5, "new", Direction::Up, "CREATE TABLE e"),
         ]);
         let mut applied: HashMap<i64, AppliedMigration> =
-            migrator.ups().map(|m| (m.version, applied(m))).collect();
+            migrator.ups().map(|m| (m.version, record(m))).collect();
         applied.remove(&5);
+        let mut gone = record(&Migration::new(
+            6,
+            "deleted",
+            Direction::Up,
+            "CREATE TABLE f",
+        ));
+        applied.insert(6, gone.clone());
+        gone.version = 7;
+        gone.success = false;
+        applied.insert(7, gone);
         applied.get_mut(&2).expect("version 2").description = "original".to_owned();
         let three = applied.get_mut(&3).expect("version 3");
         three.description = "this branch".to_owned();
@@ -1863,6 +1896,8 @@ mod tests {
                 (3, "this branch", State::Modified),
                 (4, "fixed", State::Dirty),
                 (5, "new", State::Pending),
+                (6, "deleted", State::Missing),
+                (7, "deleted", State::Dirty),
             ]
         );
     }

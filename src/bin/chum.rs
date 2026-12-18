@@ -1295,6 +1295,7 @@ fn state_str(state: State) -> &'static str {
     match state {
         State::Applied => "applied",
         State::Modified => "modified",
+        State::Missing => "missing",
         State::Pending => "pending",
         State::Dirty => "dirty",
     }
@@ -1319,7 +1320,8 @@ fn render_info(statuses: &[chum::Status], fmt: Resolved) -> miette::Result<()> {
                     .into_iter()
                     .map(|label| theme::heading().apply_to(label).to_string()),
             );
-            let (mut applied, mut modified, mut pending, mut dirty) = (0u32, 0u32, 0u32, 0u32);
+            let (mut applied, mut modified, mut missing, mut pending, mut dirty) =
+                (0u32, 0u32, 0u32, 0u32, 0u32);
             for s in statuses {
                 let state = match s.state {
                     State::Applied => {
@@ -1329,6 +1331,10 @@ fn render_info(statuses: &[chum::Status], fmt: Resolved) -> miette::Result<()> {
                     State::Modified => {
                         modified += 1;
                         theme::dirty().apply_to("MODIFIED")
+                    }
+                    State::Missing => {
+                        missing += 1;
+                        theme::dirty().apply_to("MISSING")
                     }
                     State::Pending => {
                         pending += 1;
@@ -1364,6 +1370,9 @@ fn render_info(statuses: &[chum::Status], fmt: Resolved) -> miette::Result<()> {
             let mut summary = vec![format!("{applied} applied")];
             if modified > 0 {
                 summary.push(format!("{modified} modified"));
+            }
+            if missing > 0 {
+                summary.push(format!("{missing} missing"));
             }
             summary.extend([format!("{pending} pending"), format!("{dirty} dirty")]);
             println!("{}", theme::muted().apply_to(summary.join(" · ")));
@@ -1946,7 +1955,7 @@ async fn resolve_revert_target(
         .info(client, bookkeeping)
         .await?
         .into_iter()
-        .filter(|s| matches!(s.state, State::Applied | State::Modified))
+        .filter(|s| matches!(s.state, State::Applied | State::Modified | State::Missing))
         .map(|s| s.version)
         .collect();
     applied.sort_unstable();
@@ -2186,6 +2195,7 @@ mod tests {
     fn state_str_matches_the_machine_names() {
         assert_eq!(state_str(State::Applied), "applied");
         assert_eq!(state_str(State::Modified), "modified");
+        assert_eq!(state_str(State::Missing), "missing");
         assert_eq!(state_str(State::Pending), "pending");
         assert_eq!(state_str(State::Dirty), "dirty");
     }
