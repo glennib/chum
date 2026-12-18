@@ -74,16 +74,23 @@ pub enum ChumError {
     VersionMissing(i64),
 
     /// A migration's checksum no longer matches the one recorded at apply
-    /// time — its SQL was edited after being applied.
-    #[error("migration {0} was altered after being applied (checksum mismatch)")]
+    /// time — its SQL was edited after being applied, or the source holds a
+    /// different migration with the same version.
+    #[error(
+        "migration {0} was altered after being applied (checksum mismatch); restore the SQL that \
+         was applied, or run `chum force {0}` if the database matches the edited migration"
+    )]
     #[cfg_attr(
         feature = "diagnostic",
         diagnostic(
             code(chum::checksum_mismatch),
             help(
-                "A migration must never be edited after it has been applied. Restore its original \
-                 SQL. If the change is intentional, reset the database (drop the schema and \
-                 re-migrate)."
+                "The source's up migration differs from the one the database recorded, so its \
+                 down migration may undo something else, e.g. another branch's migration with the \
+                 same version. Check out the revision that applied it. If the edit is intentional \
+                 and the schema matches the edited migration, `chum force <version>` records it as \
+                 applied without running it, and `chum run` and `chum revert` accept it from then \
+                 on."
             )
         )
     )]

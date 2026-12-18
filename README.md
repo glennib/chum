@@ -440,7 +440,7 @@ chum check --from 20260626     # only templates from a version on
 chum convert sequential        # renumber every migration to 0001, 0002, … (renames files)
 chum convert timestamp         # renumber every migration to UTC timestamps
 chum convert sequential --dry-run   # show the renames without performing them
-chum force 20260626111407      # mark applied without running (clears dirty)
+chum force 20260626111407      # mark applied without running (clears dirty, accepts an edit)
 chum reset 20260626111407      # make a dirty version pending again (asks first)
 ```
 
@@ -654,6 +654,15 @@ before running the down migration and deletes the version's rows once it
 finishes, so a revert that fails partway also leaves the version dirty. Finish the revert by hand and run
 `chum reset <version>`, or restore the version and run `chum force <version>`.
 The error names the failing statement and its position in the file.
+
+Each marker records the up migration's checksum. `run` and `revert` refuse
+a version whose up migration in the source no longer matches it
+(`chum::checksum_mismatch`): the source then holds an edited migration, or
+another branch's migration with the same version, and its down migration may
+undo something the database doesn't hold. Check out the revision that applied
+it. If the edit is intentional and the schema matches the edited migration,
+`chum force <version>` records it as applied, and `run` and `revert` accept it
+from then on.
 
 Each marker also records, in a `vars Map(String, String)` column, the template
 variables the migration used, and in an `unset Array(String)` column the

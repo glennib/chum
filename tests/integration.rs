@@ -1295,6 +1295,69 @@ async fn failed_statements_leave_the_version_dirty() {
     drop_databases().await;
 }
 
+#[tokio::test]
+#[ignore = "requires a running ClickHouse (mise run db:up)"]
+async fn an_edited_migration_is_not_reverted_until_forced() {
+    use chum::ChumError;
+
+    let admin = client("default");
+    let (bookkeeping_db, app_db) = ("chum_it_edited_bk", "chum_it_edited_app");
+    let drop_databases = async || {
+        for db in [app_db, bookkeeping_db] {
+            exec(&admin, &format!("DROP DATABASE IF EXISTS {db}")).await;
+        }
+    };
+    drop_databases().await;
+    let db = unpinned_client();
+    let bookkeeping = Bookkeeping::new(bookkeeping_db, TABLE).expect("valid bookkeeping");
+    let source = |description: &'static str, table: &str, up_suffix: &str| {
+        Migrator::new(vec![
+            Migration::new(
+                1,
+                description,
+                Direction::Up,
+                format!(
+                    "CREATE DATABASE {app_db}; CREATE TABLE {app_db}.{table} (x UInt8) ENGINE = \
+                     Memory{up_suffix}"
+                ),
+            ),
+            Migration::new(
+                1,
+                description,
+                Direction::Down,
+                format!("DROP TABLE {app_db}.{table}; DROP DATABASE {app_db}"),
+            ),
+        ])
+    };
+    source("a", "a", "")
+        .run(&db, &bookkeeping, None)
+        .await
+        .expect("run");
+
+    // Another branch's migration with the same version.
+    let other = source("b", "b", "");
+    let err = other.plan(&db, &bookkeeping, None).await.expect_err("plan");
+    assert!(matches!(err, ChumError::ChecksumMismatch(1)), "{err}");
+    let err = other
+        .revert_plan(&db, &bookkeeping, 0)
+        .await
+        .expect_err("revert plan");
+    assert!(matches!(err, ChumError::ChecksumMismatch(1)), "{err}");
+    let err = other.undo(&db, &bookkeeping, 0).await.expect_err("undo");
+    assert!(matches!(err, ChumError::ChecksumMismatch(1)), "{err}");
+    assert_eq!(table_count(&admin, app_db).await, 1);
+
+    // Forcing an edit that leaves the schema as it is makes it revertable.
+    let edited = source("a", "a", "\n-- edited");
+    let err = edited.undo(&db, &bookkeeping, 0).await.expect_err("undo");
+    assert!(matches!(err, ChumError::ChecksumMismatch(1)), "{err}");
+    edited.force(&db, &bookkeeping, 1).await.expect("force");
+    assert_eq!(edited.undo(&db, &bookkeeping, 0).await.expect("undo"), [1]);
+    assert!(!database_exists(&admin, app_db).await);
+
+    drop_databases().await;
+}
+
 /// `max_version` scans filenames only (no ClickHouse), so this runs in the
 /// default test flow. It exercises the seam the `add` command uses to continue
 /// a sequential scheme: a missing dir, an empty dir, and the highest version

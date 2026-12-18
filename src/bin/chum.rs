@@ -743,6 +743,10 @@ enum Command {
     ///
     /// A template is still rendered, without executing it, so the values it
     /// uses are recorded; values recorded by the failed attempt take part.
+    ///
+    /// On an applied version whose up migration was edited, this records the
+    /// edited migration, so `run` and `revert` accept it. Do that only when the
+    /// schema matches the edited migration.
     Force {
         /// The version to force.
         version: i64,

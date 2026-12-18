@@ -23,13 +23,15 @@ manual and the rationale.
   app db not pre-existing; the `--bookkeeping-database` override; `?` / `??` in
   migration SQL reaching ClickHouse verbatim; templated migrations recording
   their variables and unsets and reverting from them; dirty versions after a
-  failed statement; a user without the `CREATE DATABASE` grant keeping its
-  bookkeeping in a pre-created database, and one with only `SELECT` and
-  `INSERT` on a pre-created bookkeeping table (compose enables access
-  management for `default` so the tests can create those users); and
-  upgrading a bookkeeping table from every schema an older chum release
-  created, in both a plain and a `Replicated` database (the engine Aiven uses;
-  compose runs an embedded Keeper from `tests/clickhouse/keeper.xml` for it).
+  failed statement; an applied migration that was edited or replaced, which
+  `run` and `revert` refuse until it is forced; a user without the `CREATE
+  DATABASE` grant keeping its bookkeeping in a pre-created database, and one
+  with only `SELECT` and `INSERT` on a pre-created bookkeeping table (compose
+  enables access management for `default` so the tests can create those
+  users); and upgrading a bookkeeping table from every schema an older chum
+  release created, in both a plain and a `Replicated` database (the engine
+  Aiven uses; compose runs an embedded Keeper from
+  `tests/clickhouse/keeper.xml` for it).
 - **Final pre-commit check**: `mise run ci` — runs `fmt:check`, `clippy`,
   `clippy:lib`, `clippy:lib:template`, `test`, `build:debug`, `build:lib`, and
   `build:lib:template`. Run it after implementing changes and before

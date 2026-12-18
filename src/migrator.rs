@@ -476,7 +476,9 @@ impl Migrator {
     /// # Errors
     ///
     /// See [`ChumError`]. Also errors if a version to revert has no
-    /// corresponding `down` migration in the source.
+    /// corresponding `down` migration in the source, or with
+    /// [`ChumError::ChecksumMismatch`] if its up migration differs from the
+    /// one applied.
     pub async fn undo(
         &self,
         client: &clickhouse::Client,
@@ -493,8 +495,7 @@ impl Migrator {
     ///
     /// # Errors
     ///
-    /// See [`ChumError`]. Also errors if a version to revert has no
-    /// corresponding `down` migration in the source.
+    /// As for [`Migrator::undo`].
     pub async fn undo_with<F>(
         &self,
         client: &clickhouse::Client,
@@ -523,15 +524,14 @@ impl Migrator {
     }
 
     /// Compute the versions a [`Migrator::undo`] would revert (descending),
-    /// without reverting any. Validates the same conditions (dirty / missing),
-    /// that each version has a `down` migration in the source, and that every
-    /// down migration renders, so a revert that would fail surfaces the error
-    /// here rather than after a confirmation.
+    /// without reverting any. Validates the same conditions (dirty / missing /
+    /// checksum drift), that each version has a `down` migration in the
+    /// source, and that every down migration renders, so a revert that would
+    /// fail surfaces the error here rather than after a confirmation.
     ///
     /// # Errors
     ///
-    /// See [`ChumError`]. Also errors if a version to revert has no
-    /// corresponding `down` migration in the source.
+    /// As for [`Migrator::undo`].
     pub async fn revert_plan(
         &self,
         client: &clickhouse::Client,
@@ -549,7 +549,9 @@ impl Migrator {
     }
 
     /// Render and split the down migration of every applied version above
-    /// `target`, newest first, each paired with its recorded state.
+    /// `target`, newest first, each paired with its recorded state. Errors on
+    /// checksum drift of any of them, since the source's down migration may
+    /// then undo a different migration than the one applied.
     fn prepare_reverts<'a>(
         &'a self,
         applied: &'a HashMap<i64, AppliedMigration>,
@@ -563,6 +565,11 @@ impl Migrator {
 
         let mut downs = Vec::with_capacity(versions.len());
         for rec in &versions {
+            if let Some(up) = self.up(rec.version)
+                && up.checksum != rec.checksum.as_str()
+            {
+                return Err(ChumError::ChecksumMismatch(rec.version));
+            }
             let down = self.down(rec.version).ok_or_else(|| {
                 ChumError::Source(format!(
                     "no down migration for applied version {}",
@@ -1762,5 +1769,47 @@ mod tests {
             })
             .collect();
         assert_eq!(unused, ["2_cutoff"]);
+    }
+
+    /// A record of `migration` applied successfully.
+    fn applied(migration: &Migration) -> AppliedMigration {
+        AppliedMigration {
+            version: migration.version,
+            description: migration.description.to_string(),
+            checksum: migration.checksum.to_string(),
+            execution_ms: 0,
+            applied_at: chrono::DateTime::UNIX_EPOCH,
+            success: true,
+            reverting: false,
+            vars: BTreeMap::new(),
+            records_unsets: true,
+        }
+    }
+
+    #[test]
+    fn a_version_whose_up_migration_changed_is_not_reverted() {
+        let migrator = Migrator::new(vec![
+            Migration::new(1, "a", Direction::Up, "CREATE TABLE a2"),
+            Migration::new(1, "a", Direction::Down, "DROP TABLE a2"),
+            Migration::new(2, "b", Direction::Up, "CREATE TABLE b"),
+            Migration::new(2, "b", Direction::Down, "DROP TABLE b"),
+        ]);
+        let mut applied: HashMap<i64, AppliedMigration> =
+            migrator.ups().map(|m| (m.version, applied(m))).collect();
+        applied.get_mut(&1).expect("version 1").checksum =
+            crate::migration::checksum("CREATE TABLE a");
+
+        let reverts = migrator.prepare_reverts(&applied, 1).expect("revert 2");
+        assert_eq!(
+            reverts
+                .iter()
+                .map(|(_, p)| p.migration.version)
+                .collect::<Vec<_>>(),
+            [2]
+        );
+        assert!(matches!(
+            migrator.prepare_reverts(&applied, 0),
+            Err(ChumError::ChecksumMismatch(1))
+        ));
     }
 }
