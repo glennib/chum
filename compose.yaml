@@ -13,7 +13,7 @@
 
 services:
   clickhouse:
-    image: docker.io/clickhouse/clickhouse-server:26.11
+    image: docker.io/clickhouse/clickhouse-server:26.12
     environment:
       # Lets the tests create a user with limited grants.
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
