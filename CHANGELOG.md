@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1](https://github.com/glennib/chum/compare/v0.7.0...v0.7.1) - 2026-12-26
+
+### Other
+
+- *(deps)* update dependency cargo:release-plz to v0.5.1 ([#153](https://github.com/glennib/chum/pull/153))
+- *(deps)* update rust crate thiserror to v2.0.24 ([#152](https://github.com/glennib/chum/pull/152))
+- *(deps)* update rust crate thiserror to v2.0.23 ([#151](https://github.com/glennib/chum/pull/151))
+- *(deps)* update rust crate tokio to v1.55.0 ([#150](https://github.com/glennib/chum/pull/150))
+- *(deps)* update dependency cargo-binstall to v1.31.0 ([#149](https://github.com/glennib/chum/pull/149))
+- *(deps)* update docker.io/clickhouse/clickhouse-server docker tag to v26.12 ([#147](https://github.com/glennib/chum/pull/147))
+
 ## [0.7.0](https://github.com/glennib/chum/compare/v0.6.5...v0.7.0) - 2026-12-18
 
 ### Added
