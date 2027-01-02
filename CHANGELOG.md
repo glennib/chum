@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2](https://github.com/glennib/chum/compare/v0.7.1...v0.7.2) - 2027-01-02
+
+### Other
+
+- update Cargo.lock dependencies
+
 ## [0.7.1](https://github.com/glennib/chum/compare/v0.7.0...v0.7.1) - 2027-01-01
 
 ### Other
